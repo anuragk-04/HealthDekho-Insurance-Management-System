@@ -22,13 +22,12 @@ function PolicyRegistration() {
   const [customer, setCustomer] = useState(null);
   const [loadingCustomer, setLoadingCustomer] = useState(true);
 
-  const [termYears, setTermYears] = useState(
-    product?.minTermYears ?? 1
-  );
-
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+
+  // Policy term is fixed in the database for each product.
+  const termYears = product?.policyTermYears ?? 0;
 
   useEffect(() => {
     const loadCustomer = async () => {
@@ -93,9 +92,7 @@ function PolicyRegistration() {
     frequencyMonths[normalizedFrequency];
 
   const validTerm =
-    Number.isInteger(Number(termYears)) &&
-    Number(termYears) >= product?.minTermYears &&
-    Number(termYears) <= product?.maxTermYears;
+    Number.isInteger(Number(termYears)) && Number(termYears) > 0;
 
   const premiumPreview = useMemo(() => {
     if (
@@ -132,20 +129,26 @@ function PolicyRegistration() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError("");
     setResult(null);
     setLoading(true);
 
     try {
+      // The backend gets the policy term from the selected database product.
       const response = await api.post("/policies/register", {
         productId: product.id,
-        termYears: Number(termYears),
       });
 
       setResult(response.data);
     } catch (err) {
+      const errorMessage =
+        typeof err.response?.data === "string"
+          ? err.response.data
+          : err.response?.data?.message;
+
       setError(
-        err.response?.data?.message ||
+        errorMessage ||
           "Unable to register this policy. Please try again."
       );
     } finally {
@@ -210,6 +213,7 @@ function PolicyRegistration() {
             <section className="registration-info-card">
               <div className="registration-section-title">
                 <User size={21} />
+
                 <div>
                   <h2>Customer Information</h2>
                   <p>Automatically retrieved from your profile</p>
@@ -259,7 +263,10 @@ function PolicyRegistration() {
 
                 <h2>{product.productName}</h2>
 
-                <p>{product.description}</p>
+                <p>
+                  {product.description ||
+                    "Insurance plan designed to support your financial protection needs."}
+                </p>
 
                 <div className="registration-product-details">
                   <div>
@@ -294,9 +301,9 @@ function PolicyRegistration() {
                   </div>
 
                   <div>
-                    <span>Available term</span>
+                    <span>Policy term</span>
                     <strong>
-                      {product.minTermYears}–{product.maxTermYears} years
+                      {termYears} {termYears === 1 ? "year" : "years"}
                     </strong>
                   </div>
                 </div>
@@ -307,31 +314,22 @@ function PolicyRegistration() {
                 <h2>Policy Details</h2>
 
                 <p className="registration-subtitle">
-                  Select your policy duration.
+                  Your policy duration is configured for this product.
                 </p>
 
                 <form onSubmit={handleSubmit}>
                   <div className="form-group">
-                    <label htmlFor="termYears">
-                      Policy term (years)
-                    </label>
+                    <label>Policy term</label>
 
-                    <input
-                      id="termYears"
-                      type="number"
-                      min={product.minTermYears}
-                      max={product.maxTermYears}
-                      step="1"
-                      value={termYears}
-                      onChange={(e) =>
-                        setTermYears(e.target.value)
-                      }
-                      required
-                    />
+                    <div className="premium-breakdown-row">
+                      <strong>
+                        {termYears} {termYears === 1 ? "year" : "years"}
+                      </strong>
+                    </div>
 
                     <span className="field-hint">
-                      Choose between {product.minTermYears} and{" "}
-                      {product.maxTermYears} years.
+                      The policy term is fixed according to the selected
+                      insurance product.
                     </span>
                   </div>
 
@@ -355,9 +353,7 @@ function PolicyRegistration() {
 
                     <div className="premium-breakdown-row">
                       <span>Payment frequency</span>
-                      <strong>
-                        {product.premiumFrequency}
-                      </strong>
+                      <strong>{product.premiumFrequency}</strong>
                     </div>
 
                     <div className="premium-breakdown-row">
@@ -377,7 +373,7 @@ function PolicyRegistration() {
                     <div className="premium-breakdown-row">
                       <span>Policy duration</span>
                       <strong>
-                        {termYears || "—"} years
+                        {termYears} {termYears === 1 ? "year" : "years"}
                       </strong>
                     </div>
 
@@ -392,7 +388,7 @@ function PolicyRegistration() {
 
                     <p className="premium-breakdown-hint">
                       Calculated using the product's configured
-                      payment frequency and premium amount.
+                      policy term, payment frequency and premium amount.
                       Final values are calculated and validated by
                       the server.
                     </p>
@@ -466,7 +462,10 @@ function PolicyRegistration() {
 
               <div>
                 <span>Policy term</span>
-                <strong>{result.termYears} years</strong>
+                <strong>
+                  {result.termYears}{" "}
+                  {result.termYears === 1 ? "year" : "years"}
+                </strong>
               </div>
 
               <div>
@@ -511,6 +510,7 @@ function PolicyRegistration() {
 
             <div className="registration-note">
               <Clock size={19} />
+
               <div>
                 <strong>Installment schedule generated</strong>
                 <span>

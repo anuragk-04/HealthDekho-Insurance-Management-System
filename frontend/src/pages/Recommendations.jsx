@@ -17,12 +17,12 @@ function Recommendations() {
 
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [goalsAndPreferences, setGoalsAndPreferences] = useState("");
-  const [preferredTermYears, setPreferredTermYears] = useState("10");
+  const [preferredTermYears, setPreferredTermYears] = useState("5");
   const [preferredInsuranceType, setPreferredInsuranceType] = useState("");
 
   const [products, setProducts] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
-  const [requestId, setRequestId] = useState(null);
+  const [createdAt, setCreatedAt] = useState(null);
 
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
@@ -42,10 +42,29 @@ function Recommendations() {
         ]);
 
         setDateOfBirth(profileResponse.data.dateOfBirth || "");
-        setProducts(productsResponse.data || []);
+
+        const availableProducts = productsResponse.data || [];
+        setProducts(availableProducts);
+
+        // Offer only policy terms that actually exist in the database.
+        const availableTerms = [
+          ...new Set(
+            availableProducts
+              .map((product) => product.policyTermYears)
+              .filter((term) => Number.isInteger(term) && term > 0)
+          ),
+        ].sort((a, b) => a - b);
+
+        if (
+          availableTerms.length > 0 &&
+          !availableTerms.includes(Number(preferredTermYears))
+        ) {
+          setPreferredTermYears(String(availableTerms[0]));
+        }
       } catch (err) {
         if (err.response?.status === 401 || err.response?.status === 403) {
           localStorage.removeItem("token");
+          localStorage.removeItem("customer");
           navigate("/login");
           return;
         }
@@ -59,12 +78,20 @@ function Recommendations() {
     loadCustomerData();
   }, [navigate]);
 
+  const availableTerms = [
+    ...new Set(
+      products
+        .map((product) => product.policyTermYears)
+        .filter((term) => Number.isInteger(term) && term > 0)
+    ),
+  ].sort((a, b) => a - b);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
     setError("");
     setRecommendations([]);
-    setRequestId(null);
+    setCreatedAt(null);
     setLoadingRecommendations(true);
 
     try {
@@ -75,17 +102,23 @@ function Recommendations() {
         preferredInsuranceType: preferredInsuranceType || null,
       });
 
-      setRequestId(response.data.recommendationRequestId);
+      setCreatedAt(response.data.createdAt || new Date().toISOString());
       setRecommendations(response.data.recommendations || []);
     } catch (err) {
       if (err.response?.status === 401 || err.response?.status === 403) {
         localStorage.removeItem("token");
+        localStorage.removeItem("customer");
         navigate("/login");
         return;
       }
 
+      const errorMessage =
+        typeof err.response?.data === "string"
+          ? err.response.data
+          : err.response?.data?.message;
+
       setError(
-        err.response?.data?.message ||
+        errorMessage ||
           "Unable to generate recommendations. Please try again."
       );
     } finally {
@@ -113,6 +146,7 @@ function Recommendations() {
       state: {
         product: selectedProduct,
         recommendation: {
+          recommendationId: recommendedProduct.recommendationId,
           rationale: recommendedProduct.rationale,
           suitability: recommendedProduct.suitability,
         },
@@ -131,6 +165,15 @@ function Recommendations() {
 
   const formatType = (type) =>
     type?.replaceAll("_", " ") || "—";
+
+  const formatDateTime = (date) => {
+    if (!date) return "";
+
+    return new Date(date).toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  };
 
   if (loadingProfile) {
     return (
@@ -187,11 +230,12 @@ function Recommendations() {
                   id="recommendationDob"
                   type="date"
                   value={dateOfBirth}
-                  onChange={(event) =>
-                    setDateOfBirth(event.target.value)
-                  }
-                  required
+                  readOnly
                 />
+
+                <span className="field-hint">
+                  Retrieved automatically from your customer profile.
+                </span>
               </div>
 
               <div className="form-group">
@@ -199,17 +243,21 @@ function Recommendations() {
                   Preferred term (years)
                 </label>
 
-                <input
+                <select
                   id="preferredTerm"
-                  type="number"
-                  min="1"
-                  max="50"
                   value={preferredTermYears}
                   onChange={(event) =>
                     setPreferredTermYears(event.target.value)
                   }
                   required
-                />
+                  disabled={availableTerms.length === 0}
+                >
+                  {availableTerms.map((term) => (
+                    <option key={term} value={term}>
+                      {term} {term === 1 ? "year" : "years"}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="form-group recommendation-type-field">
@@ -225,9 +273,9 @@ function Recommendations() {
                   }
                 >
                   <option value="">No preference</option>
-                  <option value="TERM_LIFE">Term Life</option>
+                  <option value="LIFE">Life</option>
                   <option value="HEALTH">Health</option>
-                  <option value="RETIREMENT">Retirement</option>
+                  <option value="MOTOR">Motor</option>
                 </select>
               </div>
 
@@ -261,6 +309,12 @@ function Recommendations() {
               </div>
             )}
 
+            {availableTerms.length === 0 && (
+              <div className="error-message">
+                No eligible products are currently available.
+              </div>
+            )}
+
             <button
               type="submit"
               className="auth-submit recommendation-submit"
@@ -269,7 +323,8 @@ function Recommendations() {
                 !dateOfBirth ||
                 !goalsAndPreferences.trim() ||
                 !Number.isInteger(Number(preferredTermYears)) ||
-                Number(preferredTermYears) <= 0
+                Number(preferredTermYears) <= 0 ||
+                availableTerms.length === 0
               }
             >
               {loadingRecommendations ? (
@@ -287,7 +342,7 @@ function Recommendations() {
           </form>
         </section>
 
-        {requestId && (
+        {createdAt && (
           <section className="recommendation-results">
             <div className="recommendation-results-heading">
               <div>
@@ -297,7 +352,9 @@ function Recommendations() {
 
                 <h2>Your Recommended Products</h2>
 
-                <p>Recommendation request #{requestId}</p>
+                <p>
+                  Generated on {formatDateTime(createdAt)}
+                </p>
               </div>
 
               <CheckCircle size={30} />
@@ -337,7 +394,11 @@ function Recommendations() {
                       const product = getProductDetails(item);
 
                       return (
-                        <tr key={item.productId}>
+                        <tr
+                          key={
+                            item.recommendationId ?? item.productId
+                          }
+                        >
                           <td className="recommendation-code">
                             {item.productCode || "—"}
                           </td>
@@ -351,9 +412,9 @@ function Recommendations() {
                           </td>
 
                           <td>
-                            {preferredTermYears
-                              ? `${preferredTermYears} ${
-                                  Number(preferredTermYears) === 1
+                            {product?.policyTermYears != null
+                              ? `${product.policyTermYears} ${
+                                  product.policyTermYears === 1
                                     ? "year"
                                     : "years"
                                 }`

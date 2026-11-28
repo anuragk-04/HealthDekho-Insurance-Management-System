@@ -395,7 +395,11 @@ function Dashboard() {
                             {formatType(product.insuranceType)}
                           </td>
                           <td>
-                            {product.minTermYears}–{product.maxTermYears} years
+                            {product.policyTermYears
+                              ? `${product.policyTermYears} ${
+                                  product.policyTermYears === 1 ? "year" : "years"
+                                }`
+                              : "—"}
                           </td>
                           <td className="table-amount">
                             {formatCurrency(product.sumInsured)}

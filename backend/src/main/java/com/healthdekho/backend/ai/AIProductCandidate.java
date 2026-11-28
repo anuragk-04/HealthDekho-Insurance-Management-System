@@ -1,3 +1,4 @@
+
 package com.healthdekho.backend.ai;
 
 import java.math.BigDecimal;
@@ -8,13 +9,11 @@ public record AIProductCandidate(
         String productCode,
         String productName,
         String insuranceType,
-        String description,
 
-        int minAge,
-        int maxAge,
+        Integer minAge,
+        Integer maxAge,
 
-        int minTermYears,
-        int maxTermYears,
+        Integer policyTermYears,
 
         BigDecimal premiumAmount,
         String premiumFrequency,

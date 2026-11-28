@@ -8,7 +8,7 @@ import com.healthdekho.backend.entity.InsuranceProduct;
 import com.healthdekho.backend.repository.CustomerPolicyRepository;
 import com.healthdekho.backend.repository.CustomerRepository;
 import com.healthdekho.backend.repository.InsuranceProductRepository;
-import org.springframework.security.core.Authentication;
+
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +27,8 @@ public class InsuranceProductService {
     public InsuranceProductService(
             InsuranceProductRepository insuranceProductRepository,
             CustomerPolicyRepository customerPolicyRepository,
-            CustomerRepository customerRepository) {
+            CustomerRepository customerRepository
+    ) {
         this.insuranceProductRepository = insuranceProductRepository;
         this.customerPolicyRepository = customerPolicyRepository;
         this.customerRepository = customerRepository;
@@ -36,10 +37,9 @@ public class InsuranceProductService {
     @Transactional(readOnly = true)
     public List<InsuranceProductResponse> getAvailableProducts() {
 
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
-
-        String email = authentication.getName();
+        String email = SecurityContextHolder.getContext()
+                .getAuthentication()
+                .getName();
 
         Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() ->
@@ -64,11 +64,9 @@ public class InsuranceProductService {
                         product.getProductCode(),
                         product.getProductName(),
                         product.getInsuranceType(),
-                        product.getDescription(),
                         product.getMinAge(),
                         product.getMaxAge(),
-                        product.getMinTermYears(),
-                        product.getMaxTermYears(),
+                        product.getPolicyTermYears(),
                         product.getPremiumAmount(),
                         product.getPremiumFrequency(),
                         product.getSumInsured()

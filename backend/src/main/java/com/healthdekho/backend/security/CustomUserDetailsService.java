@@ -34,7 +34,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         return User.builder()
                 .username(customer.getEmail())
-                .password(customer.getPassword())
+                .password("{noop}unused")
                 .authorities("ROLE_CUSTOMER")
                 .build();
     }

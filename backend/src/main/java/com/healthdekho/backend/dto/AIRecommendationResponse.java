@@ -1,11 +1,10 @@
+
 package com.healthdekho.backend.dto;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 public record AIRecommendationResponse(
-
-        Long recommendationRequestId,
 
         LocalDateTime createdAt,
 
@@ -14,6 +13,8 @@ public record AIRecommendationResponse(
 ) {
 
     public record RecommendedProduct(
+
+            Long recommendationId,
 
             Long productId,
 

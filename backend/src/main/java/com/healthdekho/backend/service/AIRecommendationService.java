@@ -4,20 +4,16 @@ package com.healthdekho.backend.service;
 import com.healthdekho.backend.ai.AIProductCandidate;
 import com.healthdekho.backend.ai.AIRecommendationResult;
 import com.healthdekho.backend.ai.BedrockRecommendationService;
-
 import com.healthdekho.backend.dto.AIRecommendationRequestDto;
 import com.healthdekho.backend.dto.AIRecommendationResponse;
-
-import com.healthdekho.backend.entity.AIRecommendationItem;
-import com.healthdekho.backend.entity.AIRecommendationRequest;
 import com.healthdekho.backend.entity.Customer;
 import com.healthdekho.backend.entity.CustomerPolicy;
 import com.healthdekho.backend.entity.InsuranceProduct;
-
-import com.healthdekho.backend.repository.AIRecommendationRequestRepository;
+import com.healthdekho.backend.entity.PolicyRecommendation;
 import com.healthdekho.backend.repository.CustomerPolicyRepository;
 import com.healthdekho.backend.repository.CustomerRepository;
 import com.healthdekho.backend.repository.InsuranceProductRepository;
+import com.healthdekho.backend.repository.PolicyRecommendationRepository;
 
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -27,13 +23,13 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -45,20 +41,20 @@ public class AIRecommendationService {
     private final CustomerRepository customerRepository;
     private final CustomerPolicyRepository customerPolicyRepository;
     private final InsuranceProductRepository insuranceProductRepository;
-    private final AIRecommendationRequestRepository recommendationRequestRepository;
+    private final PolicyRecommendationRepository recommendationRepository;
     private final BedrockRecommendationService bedrockRecommendationService;
 
     public AIRecommendationService(
             CustomerRepository customerRepository,
             CustomerPolicyRepository customerPolicyRepository,
             InsuranceProductRepository insuranceProductRepository,
-            AIRecommendationRequestRepository recommendationRequestRepository,
+            PolicyRecommendationRepository recommendationRepository,
             BedrockRecommendationService bedrockRecommendationService
     ) {
         this.customerRepository = customerRepository;
         this.customerPolicyRepository = customerPolicyRepository;
         this.insuranceProductRepository = insuranceProductRepository;
-        this.recommendationRequestRepository = recommendationRequestRepository;
+        this.recommendationRepository = recommendationRepository;
         this.bedrockRecommendationService = bedrockRecommendationService;
     }
 
@@ -78,19 +74,21 @@ public class AIRecommendationService {
                         NOT_FOUND, "Customer not found"
                 ));
 
-        // 2. Validate request and calculate age
+        // 2. Validate input
         validateRequest(request);
 
+        // Use the date of birth stored in PostgreSQL
+        // instead of trusting the date supplied by the frontend
         int age = Period.between(
-                request.dateOfBirth(),
+                customer.getDateOfBirth(),
                 LocalDate.now()
         ).getYears();
 
-        // 3. Get eligible products from PostgreSQL
+        // 3. Find eligible products
         List<AIProductCandidate> candidates =
                 buildEligibleCandidates(customer, request, age);
 
-        // 4. Send eligible products to Amazon Bedrock
+        // 4. Ask Amazon Bedrock for recommendations
         AIRecommendationResult aiResult =
                 bedrockRecommendationService.generateRecommendations(
                         request,
@@ -98,44 +96,40 @@ public class AIRecommendationService {
                         candidates
                 );
 
-        // 5. Validate AI response against eligible products
+        // 5. Validate AI output
         List<AIRecommendationResult.RecommendedProduct> validatedResults =
                 validateAIResults(aiResult, candidates);
 
-        // 6. Save recommendation request
-        AIRecommendationRequest savedRequest =
-                saveRecommendationRequest(customer, request);
+        // No recommendation rows are saved if AI returns an empty list
+        if (validatedResults.isEmpty()) {
+            return new AIRecommendationResponse(
+                    LocalDateTime.now(),
+                    List.of()
+            );
+        }
 
-        // 7. Save validated recommendation items
+        // 6. Save one database row per recommended product
         List<AIRecommendationResponse.RecommendedProduct> responseItems =
-                saveRecommendationItems(
-                        savedRequest,
-                        validatedResults,
-                        candidates
+                saveRecommendations(
+                        customer,
+                        request,
+                        age,
+                        validatedResults
                 );
 
-        // 8. Return final API response
+        // 7. Return the response
         return new AIRecommendationResponse(
-                savedRequest.getId(),
-                savedRequest.getCreatedAt(),
+                LocalDateTime.now(),
                 responseItems
         );
     }
 
-    // Validates customer input
+    // Validate customer input
     private void validateRequest(AIRecommendationRequestDto request) {
 
         if (request == null) {
             throw new ResponseStatusException(
                     BAD_REQUEST, "Recommendation request is required"
-            );
-        }
-
-        if (request.dateOfBirth() == null ||
-                request.dateOfBirth().isAfter(LocalDate.now())) {
-
-            throw new ResponseStatusException(
-                    BAD_REQUEST, "Date of birth cannot be in the future"
             );
         }
 
@@ -156,7 +150,7 @@ public class AIRecommendationService {
         }
     }
 
-    // Fetches and filters eligible products
+    // Fetch eligible products for the logged-in customer
     @Transactional(readOnly = true)
     public List<AIProductCandidate> getEligibleCandidates(
             AIRecommendationRequestDto request
@@ -174,13 +168,14 @@ public class AIRecommendationService {
                 ));
 
         int age = Period.between(
-                request.dateOfBirth(),
+                customer.getDateOfBirth(),
                 LocalDate.now()
         ).getYears();
 
         return buildEligibleCandidates(customer, request, age);
     }
 
+    // Build the list of products that satisfy the eligibility rules
     private List<AIProductCandidate> buildEligibleCandidates(
             Customer customer,
             AIRecommendationRequestDto request,
@@ -194,24 +189,34 @@ public class AIRecommendationService {
 
         Set<Long> registeredProductIds = registeredPolicies.stream()
                 .map(policy -> policy.getInsuranceProduct().getId())
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
-        // Fetch active products and apply eligibility filters
+        // Filter active products
         List<AIProductCandidate> candidates =
                 insuranceProductRepository.findByActiveTrue()
                         .stream()
 
+                        // Exclude products the customer already owns
                         .filter(product ->
                                 !registeredProductIds.contains(product.getId()))
 
+                        // Check minimum and maximum entry age
                         .filter(product ->
-                                age >= product.getMinAge()
-                                && age <= product.getMaxAge())
+                                (product.getMinAge() == null
+                                        || age >= product.getMinAge())
+                                &&
+                                (product.getMaxAge() == null
+                                        || age <= product.getMaxAge()))
 
+                        // The product has one fixed policy term
                         .filter(product ->
-                                request.preferredTermYears() >= product.getMinTermYears()
-                                && request.preferredTermYears() <= product.getMaxTermYears())
+                                product.getPolicyTermYears() != null
+                                &&
+                                product.getPolicyTermYears().equals(
+                                        request.preferredTermYears()
+                                ))
 
+                        // Apply optional insurance type preference
                         .filter(product ->
                                 request.preferredInsuranceType() == null
                                 || request.preferredInsuranceType().isBlank()
@@ -219,16 +224,15 @@ public class AIRecommendationService {
                                         request.preferredInsuranceType()
                                 ))
 
+                        // Build the AI candidate using actual database values
                         .map(product -> new AIProductCandidate(
                                 product.getId(),
                                 product.getProductCode(),
                                 product.getProductName(),
                                 product.getInsuranceType(),
-                                product.getDescription(),
                                 product.getMinAge(),
                                 product.getMaxAge(),
-                                product.getMinTermYears(),
-                                product.getMaxTermYears(),
+                                product.getPolicyTermYears(),
                                 product.getPremiumAmount(),
                                 product.getPremiumFrequency(),
                                 product.getSumInsured()
@@ -245,7 +249,7 @@ public class AIRecommendationService {
         return candidates;
     }
 
-    // Checks that the AI recommends only eligible products
+    // Validate that AI recommends only eligible products
     private List<AIRecommendationResult.RecommendedProduct> validateAIResults(
             AIRecommendationResult aiResult,
             List<AIProductCandidate> candidates
@@ -268,7 +272,6 @@ public class AIRecommendationService {
         List<AIRecommendationResult.RecommendedProduct> validated =
                 new ArrayList<>();
 
-        // Validate every returned ID, including entries beyond the limit
         for (AIRecommendationResult.RecommendedProduct item :
                 aiResult.recommendations()) {
 
@@ -281,21 +284,22 @@ public class AIRecommendationService {
                 );
             }
 
-            if (item.rationale() == null || item.rationale().isBlank()
-                    || item.suitability() == null
-                    || item.suitability().isBlank()) {
+            if (item.rationale() == null ||
+                    item.rationale().isBlank() ||
+                    item.suitability() == null ||
+                    item.suitability().isBlank()) {
 
                 throw new IllegalStateException(
                         "AI returned incomplete recommendation details"
                 );
             }
 
-            // Remove duplicate product recommendations
+            // Ignore duplicate product recommendations
             if (!processedProductIds.add(item.productId())) {
                 continue;
             }
 
-            // Maximum three recommendations
+            // Maximum of three recommendations
             if (validated.size() < 3) {
                 validated.add(item);
             }
@@ -304,46 +308,20 @@ public class AIRecommendationService {
         return validated;
     }
 
-    // Persists the customer's recommendation request
-    private AIRecommendationRequest saveRecommendationRequest(
-            Customer customer,
-            AIRecommendationRequestDto request
-    ) {
-
-        AIRecommendationRequest recommendationRequest =
-                new AIRecommendationRequest();
-
-        recommendationRequest.setCustomer(customer);
-        recommendationRequest.setDateOfBirth(request.dateOfBirth());
-        recommendationRequest.setGoalsAndPreferences(
-                request.goalsAndPreferences()
-        );
-        recommendationRequest.setPreferredTermYears(
-                request.preferredTermYears()
-        );
-        recommendationRequest.setPreferredInsuranceType(
-                request.preferredInsuranceType()
-        );
-
-        return recommendationRequestRepository.save(
-                recommendationRequest
-        );
-    }
-
-    // Saves recommendation items using trusted database product details
+    // Save each recommendation directly into policy_recommendations
     private List<AIRecommendationResponse.RecommendedProduct>
-    saveRecommendationItems(
-            AIRecommendationRequest savedRequest,
-            List<AIRecommendationResult.RecommendedProduct> aiResults,
-            List<AIProductCandidate> candidates
+    saveRecommendations(
+            Customer customer,
+            AIRecommendationRequestDto request,
+            int age,
+            List<AIRecommendationResult.RecommendedProduct> aiResults
     ) {
 
-        Set<Long> recommendedIds = new HashSet<>();
+        Set<Long> recommendedIds = aiResults.stream()
+                .map(AIRecommendationResult.RecommendedProduct::productId)
+                .collect(Collectors.toSet());
 
-        for (AIRecommendationResult.RecommendedProduct result : aiResults) {
-            recommendedIds.add(result.productId());
-        }
-
+        // Fetch trusted product entities from the database
         Map<Long, InsuranceProduct> productsById = new HashMap<>();
 
         for (InsuranceProduct product :
@@ -352,7 +330,7 @@ public class AIRecommendationService {
             productsById.put(product.getId(), product);
         }
 
-        List<AIRecommendationResponse.RecommendedProduct> response =
+        List<PolicyRecommendation> recommendationsToSave =
                 new ArrayList<>();
 
         for (AIRecommendationResult.RecommendedProduct result : aiResults) {
@@ -365,24 +343,47 @@ public class AIRecommendationService {
                 );
             }
 
-            AIRecommendationItem item = new AIRecommendationItem();
+            PolicyRecommendation recommendation =
+                    new PolicyRecommendation();
 
-            item.setRecommendationRequest(savedRequest);
-            item.setInsuranceProduct(product);
-            item.setRationale(result.rationale());
-            item.setSuitability(result.suitability());
+            recommendation.setCustomer(customer);
+            recommendation.setInsuranceProduct(product);
+            recommendation.setCustomerGoal(
+                    request.goalsAndPreferences()
+            );
+            recommendation.setCustomerAge(age);
+            recommendation.setRecommendationReason(
+                    result.rationale()
+            );
+            recommendation.setSuitabilityDescription(
+                    result.suitability()
+            );
 
-            // CascadeType.ALL saves this item with the parent request
-            savedRequest.getRecommendationItems().add(item);
+            recommendationsToSave.add(recommendation);
+        }
+
+        // Persist all recommendation rows
+        List<PolicyRecommendation> savedRecommendations =
+                recommendationRepository.saveAll(recommendationsToSave);
+
+        // Build API response using saved database IDs
+        List<AIRecommendationResponse.RecommendedProduct> response =
+                new ArrayList<>();
+
+        for (int i = 0; i < savedRecommendations.size(); i++) {
+
+            PolicyRecommendation saved = savedRecommendations.get(i);
+            InsuranceProduct product = saved.getInsuranceProduct();
 
             response.add(
                     new AIRecommendationResponse.RecommendedProduct(
+                            saved.getId(),
                             product.getId(),
                             product.getProductCode(),
                             product.getProductName(),
                             product.getInsuranceType(),
-                            result.rationale(),
-                            result.suitability()
+                            saved.getRecommendationReason(),
+                            saved.getSuitabilityDescription()
                     )
             );
         }

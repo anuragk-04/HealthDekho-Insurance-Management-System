@@ -19,9 +19,10 @@ public class CustomerPolicy {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "policy_id")
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 40)
+    @Column(name = "policy_number", nullable = false, unique = true, length = 40)
     private String policyNumber;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -32,28 +33,28 @@ public class CustomerPolicy {
     @JoinColumn(name = "product_id", nullable = false)
     private InsuranceProduct insuranceProduct;
 
-    @Column(nullable = false)
+    @Column(name = "policy_start_date", nullable = false)
     private LocalDate startDate;
 
-    @Column(nullable = false)
+    @Column(name = "policy_maturity_date", nullable = false)
     private LocalDate maturityDate;
 
-    @Column(nullable = false)
+    @Column(name = "policy_term_years", nullable = false)
     private Integer termYears;
 
-    @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal premiumAmount;
-
-    @Column(nullable = false, length = 30)
+    @Column(name = "premium_frequency", nullable = false, length = 20)
     private String premiumFrequency;
 
-    @Column(nullable = false, precision = 15, scale = 2)
+    @Column(name = "premium_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal premiumAmount;
+
+    @Column(name = "sum_insured", nullable = false, precision = 15, scale = 2)
     private BigDecimal sumInsured;
 
-    @Column(nullable = false, precision = 15, scale = 2)
+    @Column(name = "total_premium_payable", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalPremium;
 
-    @Column(nullable = false, length = 30)
+    @Column(name = "policy_status", length = 20)
     private String status = "ACTIVE";
 
     public CustomerPolicy() {
@@ -115,20 +116,20 @@ public class CustomerPolicy {
         this.termYears = termYears;
     }
 
-    public BigDecimal getPremiumAmount() {
-        return premiumAmount;
-    }
-
-    public void setPremiumAmount(BigDecimal premiumAmount) {
-        this.premiumAmount = premiumAmount;
-    }
-
     public String getPremiumFrequency() {
         return premiumFrequency;
     }
 
     public void setPremiumFrequency(String premiumFrequency) {
         this.premiumFrequency = premiumFrequency;
+    }
+
+    public BigDecimal getPremiumAmount() {
+        return premiumAmount;
+    }
+
+    public void setPremiumAmount(BigDecimal premiumAmount) {
+        this.premiumAmount = premiumAmount;
     }
 
     public BigDecimal getSumInsured() {

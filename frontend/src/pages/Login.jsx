@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ShieldCheck, Eye, EyeOff, HeartPulse } from "lucide-react";
 import api from "../services/api";
 
@@ -36,9 +36,12 @@ function Login() {
 
       navigate("/dashboard");
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Invalid email or password. Please try again."
-      );
+      const errorMessage =
+        typeof err.response?.data === "string"
+          ? err.response.data
+          : err.response?.data?.message;
+
+      setError(errorMessage || "Invalid email or password. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -138,10 +141,6 @@ function Login() {
               {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
-
-          <div className="auth-switch">
-            Don't have an account? <Link to="/register">Create account</Link>
-          </div>
 
           <div className="security-note">
             <ShieldCheck size={16} />

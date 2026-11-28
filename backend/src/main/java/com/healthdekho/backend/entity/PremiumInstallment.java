@@ -10,8 +10,8 @@ import java.time.LocalDate;
     name = "premium_installments",
     uniqueConstraints = {
         @UniqueConstraint(
-            name = "uk_policy_installment_number",
-            columnNames = {"customer_policy_id", "installment_number"}
+            name = "uk_policy_installment",
+            columnNames = {"policy_id", "installment_number"}
         )
     }
 )
@@ -19,22 +19,32 @@ public class PremiumInstallment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "installment_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_policy_id", nullable = false)
+    @JoinColumn(name = "policy_id", nullable = false)
     private CustomerPolicy customerPolicy;
 
     @Column(name = "installment_number", nullable = false)
     private Integer installmentNumber;
 
-    @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal amount;
-
-    @Column(nullable = false)
+    @Column(name = "due_date", nullable = false)
     private LocalDate dueDate;
 
-    @Column(nullable = false, length = 20)
+    @Column(name = "grace_period_end_date", nullable = false)
+    private LocalDate gracePeriodEndDate;
+
+    @Column(name = "premium_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal amount;
+
+    @Column(name = "penalty_amount", precision = 15, scale = 2)
+    private BigDecimal penaltyAmount = BigDecimal.ZERO;
+
+    @Column(name = "amount_paid", precision = 15, scale = 2)
+    private BigDecimal amountPaid = BigDecimal.ZERO;
+
+    @Column(name = "payment_status", length = 20)
     private String status = "PENDING";
 
     public PremiumInstallment() {
@@ -64,6 +74,22 @@ public class PremiumInstallment {
         this.installmentNumber = installmentNumber;
     }
 
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
+    }
+
+    public LocalDate getGracePeriodEndDate() {
+        return gracePeriodEndDate;
+    }
+
+    public void setGracePeriodEndDate(LocalDate gracePeriodEndDate) {
+        this.gracePeriodEndDate = gracePeriodEndDate;
+    }
+
     public BigDecimal getAmount() {
         return amount;
     }
@@ -72,12 +98,20 @@ public class PremiumInstallment {
         this.amount = amount;
     }
 
-    public LocalDate getDueDate() {
-        return dueDate;
+    public BigDecimal getPenaltyAmount() {
+        return penaltyAmount;
     }
 
-    public void setDueDate(LocalDate dueDate) {
-        this.dueDate = dueDate;
+    public void setPenaltyAmount(BigDecimal penaltyAmount) {
+        this.penaltyAmount = penaltyAmount;
+    }
+
+    public BigDecimal getAmountPaid() {
+        return amountPaid;
+    }
+
+    public void setAmountPaid(BigDecimal amountPaid) {
+        this.amountPaid = amountPaid;
     }
 
     public String getStatus() {

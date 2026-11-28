@@ -2,14 +2,11 @@
 package com.healthdekho.backend.dto;
 
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 
 public record PolicyRegistrationRequest(
 
-        @NotNull
-        Long productId,
+        @NotNull(message = "Product ID is required")
+        Long productId
 
-        @Positive
-        int termYears
-
-) {}
+) {
+}

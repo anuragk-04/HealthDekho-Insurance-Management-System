@@ -10,43 +10,38 @@ public class InsuranceProduct {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "product_id")
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 30)
+    @Column(name = "product_code", nullable = false, unique = true, length = 30)
     private String productCode;
 
-    @Column(nullable = false, length = 150)
+    @Column(name = "policy_name", nullable = false, length = 150)
     private String productName;
 
-    @Column(nullable = false, length = 50)
+    @Column(name = "policy_type", nullable = false, length = 50)
     private String insuranceType;
 
-    @Column(length = 1000)
-    private String description;
+    @Column(name = "policy_term_years", nullable = false)
+    private Integer policyTermYears;
 
-    @Column(nullable = false)
-    private Integer minAge;
-
-    @Column(nullable = false)
-    private Integer maxAge;
-
-    @Column(nullable = false)
-    private Integer minTermYears;
-
-    @Column(nullable = false)
-    private Integer maxTermYears;
-
-    @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal premiumAmount;
-
-    @Column(nullable = false, length = 30)
-    private String premiumFrequency;
-
-    @Column(nullable = false, precision = 15, scale = 2)
+    @Column(name = "sum_insured", nullable = false, precision = 15, scale = 2)
     private BigDecimal sumInsured;
 
-    @Column(nullable = false)
-    private boolean active = true;
+    @Column(name = "premium_frequency", nullable = false, length = 20)
+    private String premiumFrequency;
+
+    @Column(name = "premium_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal premiumAmount;
+
+    @Column(name = "min_entry_age")
+    private Integer minAge;
+
+    @Column(name = "max_entry_age")
+    private Integer maxAge;
+
+    @Column(name = "active")
+    private Boolean active = true;
 
     public InsuranceProduct() {
     }
@@ -83,12 +78,36 @@ public class InsuranceProduct {
         this.insuranceType = insuranceType;
     }
 
-    public String getDescription() {
-        return description;
+    public Integer getPolicyTermYears() {
+        return policyTermYears;
     }
 
-    public void setDescription(String description) {
-        this.description = description;
+    public void setPolicyTermYears(Integer policyTermYears) {
+        this.policyTermYears = policyTermYears;
+    }
+
+    public BigDecimal getSumInsured() {
+        return sumInsured;
+    }
+
+    public void setSumInsured(BigDecimal sumInsured) {
+        this.sumInsured = sumInsured;
+    }
+
+    public String getPremiumFrequency() {
+        return premiumFrequency;
+    }
+
+    public void setPremiumFrequency(String premiumFrequency) {
+        this.premiumFrequency = premiumFrequency;
+    }
+
+    public BigDecimal getPremiumAmount() {
+        return premiumAmount;
+    }
+
+    public void setPremiumAmount(BigDecimal premiumAmount) {
+        this.premiumAmount = premiumAmount;
     }
 
     public Integer getMinAge() {
@@ -107,51 +126,11 @@ public class InsuranceProduct {
         this.maxAge = maxAge;
     }
 
-    public Integer getMinTermYears() {
-        return minTermYears;
-    }
-
-    public void setMinTermYears(Integer minTermYears) {
-        this.minTermYears = minTermYears;
-    }
-
-    public Integer getMaxTermYears() {
-        return maxTermYears;
-    }
-
-    public void setMaxTermYears(Integer maxTermYears) {
-        this.maxTermYears = maxTermYears;
-    }
-
-    public BigDecimal getPremiumAmount() {
-        return premiumAmount;
-    }
-
-    public void setPremiumAmount(BigDecimal premiumAmount) {
-        this.premiumAmount = premiumAmount;
-    }
-
-    public String getPremiumFrequency() {
-        return premiumFrequency;
-    }
-
-    public void setPremiumFrequency(String premiumFrequency) {
-        this.premiumFrequency = premiumFrequency;
-    }
-
-    public BigDecimal getSumInsured() {
-        return sumInsured;
-    }
-
-    public void setSumInsured(BigDecimal sumInsured) {
-        this.sumInsured = sumInsured;
-    }
-
-    public boolean isActive() {
+    public Boolean getActive() {
         return active;
     }
 
-    public void setActive(boolean active) {
+    public void setActive(Boolean active) {
         this.active = active;
     }
 }
